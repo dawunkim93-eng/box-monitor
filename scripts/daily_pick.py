@@ -204,7 +204,8 @@ def load(code):
     except Exception:
         return None
     df = df[~df.index.duplicated(keep="last")].sort_index()
-    df = df[df["Volume"] > 0]
+    # 거래정지 기간에는 시가·고가·저가가 0으로 기록된다 → 실제 체결 봉만 남긴다
+    df = df[(df["Volume"] > 0) & (df["High"] > 0) & (df["Close"] > 0)]
     return df if len(df) >= MIN_HIST else None
 
 
@@ -468,11 +469,14 @@ def main():
     if open_codes:
         print(f"[INFO] 보유중 매수 제외 {len(open_codes)}종목")
 
+    market_date_str = (pd.Timestamp(str(market_date)).strftime("%Y-%m-%d")
+                       if market_date else None)
     LIVE = _live_quotes(codes) if PRECLOSE else {}
     if PRECLOSE:
         print(f"[INFO] 장중 시세 {len(LIVE)}종목 수신")
     cand = []
     _fmap = {}
+    halted = []
     surged = 0
     for code in codes:
         if code[-1] in PREF_TAIL:      # 우선주 제외
@@ -490,6 +494,14 @@ def main():
             continue
         _fmap[code] = f
         sig = int(df.index[-1].strftime("%Y%m%d"))
+        # 마지막 체결일이 너무 오래됐거나 최근 20일 가격이 얼어붙은 종목은 제외
+        _last = df.index[-1]
+        _gap_days = ((pd.Timestamp(market_date_str) - _last).days
+                     if market_date_str else 0)
+        _frozen = float((df["High"].tail(20) - df["Low"].tail(20)).max())
+        if _gap_days > 7 or _frozen <= 0:
+            halted.append((code, names.get(code, code), int(_gap_days), _frozen))
+            continue
         scanned.append(sig)
         # PIT 종가가 확정 전 값일 수 있음 → 최신 거래일이면 네이버 확정가로 보정
         if sig == market_date:
@@ -525,6 +537,9 @@ def main():
     today = Counter(scanned).most_common(1)[0][0] if scanned else market_date
     if surged:
         print(f"[INFO] 급등(3일 {SURGE_MAX:.0f}%↑) 제외 {surged}건")
+    if halted:
+        print(f"[INFO] 거래정지·정체 제외 {len(halted)}건: "
+              + ", ".join(f"{n}({d}일)" for _, n, d, _ in halted[:6]))
     cool_on, cool_pct = (COOLDOWN and market_cooldown(today)) or (False, None)
     # 15:18에 확정된 날은 저녁 실행에서 신규 매수 추가 금지
     seal = {}
@@ -596,7 +611,23 @@ def main():
     # 오늘 후보
     keys = ("code", "name", "limit", "cond", "amt", "pos", "atr", "score", "open", "gap",
             "depth", "wpos", "tier")
-    todays = [{k: r.get(k) for k in keys} for r in rows if r["sig"] == today]
+    # 원장에 남은 옛 종목(상폐·거래정지)까지 걸러낸다 — 유니버스에서 빠져 스캔되지 않는 경우가 있다
+    def _stale_codes(cs):
+        out = set()
+        for _c in cs:
+            try:
+                _d = pd.read_pickle(PIT / f"{_c}.pkl")
+                _d = _d[(_d["Volume"] > 0) & (_d["High"] > 0)]
+                if len(_d) == 0:
+                    out.add(_c)
+                elif market_date_str and (pd.Timestamp(market_date_str) - _d.index[-1]).days > 7:
+                    out.add(_c)
+            except Exception:
+                out.add(_c)
+        return out
+    _halted_all = {c for c, _, _, _ in halted} | _stale_codes({r["code"] for r in rows})
+    todays = [{k: r.get(k) for k in keys} for r in rows
+              if r["sig"] == today and r["code"] not in _halted_all]
     for t in todays:                      # 원장에 없는 값은 즉석 계산
         _f = _fmap.get(t["code"]) or {}
         # 매 실행마다 새로 계산한 값으로 덮어쓴다 (원장에 남은 옛 값 방지)
@@ -683,7 +714,10 @@ def main():
                            s1d=c.get("s1d"), s3d=c.get("s3d"))
                       for c in cand
                       if c["sig"] == _sg and c["code"] not in _seen_codes]
+        _halted = _halted_all
         for p in [x for x in picks if x["sig"] == _sg] + _extra:
+            if p["code"] in _halted:      # 거래정지·정체 종목은 표에서 뺀다
+                continue
             r = next((x for x in rows if x["code"] == p["code"] and x["sig"] == _sg), None)
             _mp = minute_res.get(f"{p['code']}:{_sg}")
             _mfill = _mstatus = _mkind = _mnet = None
