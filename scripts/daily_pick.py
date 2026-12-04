@@ -42,6 +42,7 @@ PREF_TAIL = "579K"  # 우선주(코드 끝자리) 제외
 AUTO_STOP = 0.035    # 자동매도: 1차 매수가 -3.5% (3차 -3.0% 아래)
 SURGE_MAX = 40.0    # 3일 수익률이 이보다 크면 제외 (급등 추격 방지)
 SURGE_1D = 20.0     # 당일 상승률이 이보다 크면 제외 (상한가 추격 방지)
+RSI_MAX = 70.0      # 일봉 RSI(14)가 이보다 높으면 과열로 보고 매수 제외
 COOLDOWN = False    # 아침 매수에서는 급락 쿨다운 효과 없음 (2년 검증)
 COND = ROOT / "data" / "low_cond.json"
 
@@ -230,6 +231,16 @@ def features(df):
         return None
     # 52주 고점 대비 낙폭 (고점 부근일수록 0에 가깝다)
     depth = float((c[i] / hi252[i] - 1) * 100) if hi252[i] > 0 else None
+    # 일봉 RSI(14) — 과열 판정
+    rsi = None
+    if n > 15:
+        dd = np.diff(c)
+        up = np.where(dd > 0, dd, 0.0); dn = np.where(dd < 0, -dd, 0.0)
+        au = up[:14].mean(); ad = dn[:14].mean()
+        for q in range(15, n):
+            au = (au * 13 + up[q - 1]) / 14
+            ad = (ad * 13 + dn[q - 1]) / 14
+        rsi = 100.0 if ad <= 0 else 100 - 100 / (1 + au / ad)
     # 6주 주봉 종가 밴드 안 위치 (완료된 주 6개 기준)
     wpos = None
     try:
@@ -247,7 +258,7 @@ def features(df):
                 prev_close=float(c[i - 1]) if i > 0 else float(c[i]),
                 atr=float(atr[i] * 100), amt=float(amt20[i]),
                 pos=float((c[i] - lo30[i]) / (hi30[i] - lo30[i]) * 100),
-                depth=depth, wpos=wpos,
+                depth=depth, wpos=wpos, rsi=rsi,
                 lo30=float(lo30[i]), hi30=float(hi30[i]))
 
 
@@ -530,6 +541,8 @@ def main():
                          depth=(round(f["depth"], 1) if f.get("depth") is not None else None),
                          wpos=(round(f["wpos"], 1) if f.get("wpos") is not None else None),
                          tier=1 if (f.get("depth") is not None and f["depth"] > -5) else 0,
+                         rsi=(round(f["rsi"], 1) if f.get("rsi") is not None else None),
+                         hot=bool(f.get("rsi") is not None and f["rsi"] > RSI_MAX),
                          open=round(f["open"]),
                          gap=round((f["open"] / max(f["prev_close"], 1e-9) - 1) * 100, 2),
                          score=cond_score(f["amt"], f["pos"], f["atr"])))
@@ -559,7 +572,8 @@ def main():
             continue
         if _sealed or _past:   # 확정된 날 / 지난 날짜는 신규 등록 안 함
             continue
-        _skip = ("급등 제외" if (rec.get("s1d") or rec.get("s3d")) else None)
+        _skip = ("급등 제외" if (rec.get("s1d") or rec.get("s3d"))
+                 else ("과열 제외" if rec.get("hot") else None))
         rec["skip"] = _skip   # 기록은 하되 매수 대상에서는 제외
         picks.append(rec)
         if _skip is None:
@@ -610,7 +624,7 @@ def main():
 
     # 오늘 후보
     keys = ("code", "name", "limit", "cond", "amt", "pos", "atr", "score", "open", "gap",
-            "depth", "wpos", "tier")
+            "depth", "wpos", "tier", "rsi", "hot")
     # 원장에 남은 옛 종목(상폐·거래정지)까지 걸러낸다 — 유니버스에서 빠져 스캔되지 않는 경우가 있다
     def _stale_codes(cs):
         out = set()
@@ -631,6 +645,8 @@ def main():
     for t in todays:                      # 원장에 없는 값은 즉석 계산
         _f = _fmap.get(t["code"]) or {}
         # 매 실행마다 새로 계산한 값으로 덮어쓴다 (원장에 남은 옛 값 방지)
+        t["rsi"] = round(_f["rsi"], 1) if _f.get("rsi") is not None else None
+        t["hot"] = bool(_f.get("rsi") is not None and _f["rsi"] > RSI_MAX)
         t["depth"] = round(_f["depth"], 1) if _f.get("depth") is not None else None
         t["wpos"] = round(_f["wpos"], 1) if _f.get("wpos") is not None else None
         t["tier"] = 1 if (_f.get("depth") is not None and _f["depth"] > -5) else 0
@@ -757,6 +773,7 @@ def main():
                               under=_under, hold=_hold,
                               score=p.get("score"), cond=p.get("cond"),
                               amt=p.get("amt"), pos=p.get("pos"), atr=p.get("atr"),
+                              rsi=((_fmap.get(p["code"]) or {}).get("rsi") or None),
                               depth=(round(_fmap[p["code"]]["depth"], 1)
                                      if (_fmap.get(p["code"]) or {}).get("depth") is not None else None),
                               wpos=(round(_fmap[p["code"]]["wpos"], 1)
@@ -768,6 +785,7 @@ def main():
                               status=(("보유중" if p.get("held") else
                                        "최근 매수" if p.get("recent") else
                                        "급등 제외" if (p.get("s1d") or p.get("s3d")) else
+                                       "과열 제외" if (((_fmap.get(p["code"]) or {}).get("rsi") or 0) > RSI_MAX) else
                                        _mstatus or
                                        ("매수 예정" if (_hold is None or (_hold == 0 and not _closed))
                                         else (r or {}).get("status", "대기")))),
@@ -777,8 +795,10 @@ def main():
                               net=round((_mnet if _mnet is not None else (r or {}).get("net", 0)), 2)))
         if _sg == today:      # 오늘 표는 신호 목록 — 보유중·최근 매수도 '매수 예정'으로 통일
             for _it in items:
-                if _it["status"] not in ("급등 제외", "제외"):
-                    _it["status"] = "매수 대기"
+                if _it["status"] not in ("급등 제외", "과열 제외", "제외"):
+                    _r = _it.get("rsi")
+                    _it["status"] = ("과열 제외" if (_r is not None and _r > RSI_MAX)
+                                     else "매수 대기")
         items.sort(key=lambda x: (-(x["score"] or 0)))
         _why = ("기록 없음" if not items else "")
         days_out.append(dict(sig=_sg, dist=_dist, n=len(items), items=items, why=_why))
