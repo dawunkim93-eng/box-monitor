@@ -87,6 +87,24 @@
   tr.exp td{background:#1a1e28;padding:8px 10px;text-align:left;font-size:12.2px;
             color:var(--dim);white-space:normal;word-break:break-word}
   .exptxt{font-size:12.2px;line-height:1.5}
+  .lvwrap{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+  .lvhead{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);margin-bottom:2px}
+  .lvhead b{color:var(--txt);font-size:12.5px}
+  .lvchart{width:100%;max-width:560px;display:block;margin:2px 0 2px}
+  .lvlegend{font-size:10.5px;color:var(--dim);display:flex;gap:12px;flex-wrap:wrap;margin:0 0 6px}
+  .lvlegend i{display:inline-block;width:16px;height:2px;margin-right:4px;vertical-align:middle}
+  .lvtbl{width:100%;max-width:560px;border-collapse:collapse;font-size:11.5px}
+  .lvtbl th{color:var(--dim);font-weight:600;text-align:right;padding:3px 4px;border-bottom:1px solid var(--line)}
+  .lvtbl thead th{position:static;top:auto;z-index:auto;background:transparent}
+  #main-tbl .lvwrap .lvtbl thead th{position:static;top:auto;z-index:auto;background:transparent}
+  .lvwrap .lvtbl td,.mlv .lvtbl td{padding:3px 4px;border-bottom:1px solid #1b2029;font-size:11.5px}
+  .lvwrap .lvtbl th,.mlv .lvtbl th{padding:3px 4px;text-align:right;border-bottom:1px solid var(--line)}
+  .lvwrap .lvtbl td:first-child,.mlv .lvtbl td:first-child,
+  .lvwrap .lvtbl th:first-child,.mlv .lvtbl th:first-child{text-align:left}
+  .lvtbl th:first-child,.lvtbl td:first-child{text-align:left}
+  .lvtbl td{padding:3px 4px;text-align:right;border-bottom:1px solid #1b2029}
+  .lvtbl td.s{color:#7fb3ff} .lvtbl td.r{color:#ff9aa0}
+  .lvnote{font-size:10.5px;color:var(--dim);margin-top:5px;line-height:1.45;max-width:560px}
   .wait{color:var(--amber);font-size:9.5px;margin-left:4px}
   .hold-ok{color:var(--green);font-weight:700}
   .hold-zone{color:var(--blue)}
@@ -1223,9 +1241,10 @@ function mobileRowHTML(r){
     ${r.cand&&r.limit?`<div class="mrow" style="color:${r.price<=r.limit?"var(--green)":"var(--amber)"}">🎯 매수가 <b>${fmt(r.limit)}원</b>${r.limit_date?` <span class="sub">(${r.limit_date} 종가)</span>`:""} ${r.price<=r.limit?"✅ 지금 매수가 이하":"⛔ 현재가가 매수가 위 — 추격 금지"}</div>`:""}
     ${r.amts?`<div class="mrow" style="color:${r.boost===2?"var(--green)":"var(--dim)"}">${r.boost===2?"🟢 매물대 위 ×2":"매물대 아래"} · 사다리 ${r.amts.join("·")}만원</div>`:""}
     <details class="mdet" data-c="${r.code}">
-      <summary>점수 상세 · 이력</summary>
+      <summary>주봉 차트 · 점수 상세 · 이력</summary>
       <div class="mexp">${scoreLine}</div>
       <div class="mexp mhist">📁 이력 로딩…</div>
+      <div class="mexp mlv"><span class="sub">주봉 지지·저항 불러오는 중…</span></div>
     </details>
   </div>`;
 }
@@ -1289,6 +1308,8 @@ function bindMobileDetails(){
     const fill=()=>{
       const el=d.querySelector(".mhist");
       if(d.open&&el&&!el.dataset.loaded){ el.dataset.loaded="1"; fillHist(d.dataset.c,el); }
+      const lv=d.querySelector(".mlv");
+      if(d.open&&lv&&!lv.dataset.loaded){ lv.dataset.loaded="1"; loadLevels(d.dataset.c,lv); }
     };
     d.addEventListener("toggle",fill);
     fill();
@@ -1387,6 +1408,95 @@ function breakdown(r){
   }
   return parts.join(" · ");
 }
+/* ══════════ 주봉 지지·저항 상세 (ETF 분석 레포 방식 이식) ══════════ */
+let LEVELS=null, LEVELS_P=null;
+async function ensureLevels(){
+  if(LEVELS) return LEVELS;
+  if(!LEVELS_P) LEVELS_P=fetch("data/box_levels.json?t="+Date.now(),{cache:"no-store"})
+    .then(r=>{ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(j=>{ LEVELS=j; return j; })
+    .catch(e=>{ LEVELS_P=null; throw e; });
+  return LEVELS_P;
+}
+const lvMoney=v=>v==null?"-":Math.round(v).toLocaleString("ko-KR");
+function lvChart(rec){
+  const W=520,H=238,pL=6,pR=58,pT=10,pB=18;
+  const wk=rec.weeks||[]; if(wk.length<8) return "";
+  const n=wk.length, iw=W-pL-pR, ih=H-pT-pB;
+  const px=rec.price||wk[n-1][4];
+  let hi=Math.max(...wk.map(r=>r[2])), lo=Math.min(...wk.map(r=>r[3]));
+  const near=p=>Math.abs(p/px-1)<=0.25;
+  const lines=[];
+  (rec.supports||[]).slice(0,2).forEach(l=>lines.push({p:l.price,c:"#3b82f6",d:"4 3",t:lvMoney(l.price)}));
+  (rec.resistances||[]).slice(0,2).forEach(l=>lines.push({p:l.price,c:"#e5484d",d:"4 3",t:lvMoney(l.price)}));
+  if(rec.box){
+    lines.push({p:rec.box.hi,c:"#22c55e",d:"6 4",t:null});
+    lines.push({p:rec.box.lo,c:"#22c55e",d:"6 4",t:null});
+    lines.push({p:rec.box.exit,c:"#f59e0b",d:"2 3",t:null});
+  }
+  lines.forEach(l=>{ if(near(l.p)){ hi=Math.max(hi,l.p); lo=Math.min(lo,l.p); } });
+  const pad=(hi-lo)*0.05||1; hi+=pad; lo-=pad;
+  const X=i=>pL+i*iw/Math.max(n-1,1);
+  const Y=p=>pT+(hi-p)/(hi-lo)*ih;
+  const wick=wk.map((r,i)=>`<line x1="${X(i).toFixed(1)}" y1="${Y(r[2]).toFixed(1)}" x2="${X(i).toFixed(1)}" y2="${Y(r[3]).toFixed(1)}"/>`).join("");
+  const poly=wk.map((r,i)=>`${X(i).toFixed(1)},${Y(r[4]).toFixed(1)}`).join(" ");
+  let svgLv=""; const lab=[];
+  lines.filter(l=>near(l.p)).forEach(l=>{
+    const y=Y(l.p);
+    svgLv+=`<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W-pR}" y2="${y.toFixed(1)}" stroke="${l.c}" stroke-width="1" stroke-dasharray="${l.d}" opacity=".85"/>`;
+    if(l.t) lab.push({y,x:W-pR+3,t:l.t,c:l.c});
+  });
+  lab.sort((a,b)=>a.y-b.y);
+  for(let i=1;i<lab.length;i++) if(lab[i].y-lab[i-1].y<11) lab[i].y=lab[i-1].y+11;
+  const lbl=lab.map(l=>`<text x="${l.x}" y="${(l.y+3.4).toFixed(1)}" font-size="10" fill="${l.c}">${l.t}</text>`).join("");
+  const yp=Y(px);
+  const cur=`<line x1="${pL}" y1="${yp.toFixed(1)}" x2="${W-pR}" y2="${yp.toFixed(1)}" stroke="#8b93a3" stroke-width="1" opacity=".55"/>
+    <text x="${pL+2}" y="${(yp-3).toFixed(1)}" font-size="9.4" fill="#8b93a3">현재 ${lvMoney(px)}</text>`;
+  const fx=s=>`${s.slice(2,4)}.${s.slice(4,6)}`;
+  const axis=`<text x="${pL}" y="${H-4}" font-size="9.4" fill="#8b93a3">${fx(wk[0][0])}</text>
+    <text x="${W-pR}" y="${H-4}" font-size="9.4" fill="#8b93a3" text-anchor="end">${fx(wk[n-1][0])} · 주봉 ${n}개</text>`;
+  return `<svg class="lvchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="주봉 가격과 지지 저항">
+    <g stroke="#333b4a" stroke-width="1" opacity=".75">${wick}</g>
+    <polyline points="${poly}" fill="none" stroke="#e6e8ee" stroke-width="1.3"/>
+    ${svgLv}${cur}${lbl}${axis}</svg>`;
+}
+function lvRows(rec){
+  const row=(tag,cls,l)=>`<tr><td>${tag}</td><td class="${cls}">${lvMoney(l.price)}</td><td>${l.distance_pct>0?"+":""}${l.distance_pct}%</td><td>${l.touches}회</td><td>${(l.last_date||"").slice(2,7)}</td></tr>`;
+  const r=(rec.resistances||[]).map((l,i)=>row("저항 "+(i+1),"r",l)).join("");
+  const s=(rec.supports||[]).map((l,i)=>row("지지 "+(i+1),"s",l)).join("");
+  if(!r&&!s) return "";
+  return `<table class="lvtbl"><thead><tr><th>구분</th><th>가격</th><th>거리</th><th>터치</th><th>최근</th></tr></thead><tbody>${r}${s}</tbody></table>`;
+}
+async function loadLevels(code, elArg){
+  const el=elArg||document.getElementById(`lvwrap-${code}`);
+  if(!el) return;
+  try{
+    const L=await ensureLevels();
+    let rec=(L&&L.by_code||{})[code];
+    if(rec&&rec.available){
+      const live=(typeof DATA!=="undefined"&&DATA&&DATA.rows)?DATA.rows.find(x=>x.code===code):null;
+      if(live&&live.price) rec={...rec, price:live.price};
+    }
+    if(!rec||!rec.available){
+      el.innerHTML=`<div class="lvnote">주봉 지지·저항 없음 — ${(rec&&rec.reason)||"데이터 없음"}</div>`;
+      return;
+    }
+    const box=rec.box||{};
+    el.innerHTML=
+      `<div class="lvhead"><b>주봉 지지·저항</b><span>기준 ${rec.as_of||"-"} · 박스 위치 ${box.pos_pct==null?"-":box.pos_pct+"%"}</span></div>`
+      + lvChart(rec)
+      + `<div class="lvlegend">
+           <span><i style="background:#3b82f6"></i>지지</span>
+           <span><i style="background:#e5484d"></i>저항</span>
+           <span><i style="background:#22c55e"></i>6주 박스</span>
+           <span><i style="background:#f59e0b"></i>청산선(하단×1.02)</span>
+         </div>`
+      + lvRows(rec)
+      + `<div class="lvnote">주봉 swing pivot(좌우 3봉)을 ATR 허용폭으로 묶은 관찰 가격대입니다. 확률이나 예측값이 아니고, 점수와 매매 신호에는 쓰지 않습니다.</div>`;
+  }catch(e){
+    el.innerHTML=`<div class="lvnote">주봉 지지·저항 로드 실패 (${e.message})</div>`;
+  }
+}
 function insertExp(code, trEl){
   const tr = trEl || document.querySelector(`#hold-rows tr[data-code="${code}"]`) || document.querySelector(`#rows tr[data-code="${code}"]`);
   if(!tr){ EXPANDED=null; return; }
@@ -1404,11 +1514,12 @@ function insertExp(code, trEl){
     : `선 +2~5% (현재 ${pl}%)`;
   const cond=`${zone} · 전일 ${candle} (음봉+꼬리1%+ 필요)`;
   const st=r.held?"📋 보유":(r.cand?"✅ 진입 가능":"⏳ 대기");
-  exp.innerHTML=`<td colspan="10"><div class="exptxt">형태: ${bkName(r.bkind)}<br>📊 ${r.score}점 = ${breakdown(r)}<br>${st} · 진입 조건: ${cond}<br><span id="hist-${code}" class="sub">📁 이력 로딩…</span></div></td>`;
+  exp.innerHTML=`<td colspan="10"><div class="exptxt">형태: ${bkName(r.bkind)}<br>📊 ${r.score}점 = ${breakdown(r)}<br>${st} · 진입 조건: ${cond}<br><span id="hist-${code}" class="sub">📁 이력 로딩…</span></div><div id="lvwrap-${code}" class="lvwrap"><span class="sub">주봉 지지·저항 불러오는 중…</span></div></td>`;
   tr.setAttribute("aria-expanded","true");
   tr.insertAdjacentElement("afterend", exp);
   refreshStamp();
   loadHist(code);
+  loadLevels(code);
 }
 async function ensureValid(){
   if(VALID) return VALID;
