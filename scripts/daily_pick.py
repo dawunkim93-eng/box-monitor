@@ -76,6 +76,7 @@ def cond_score(amt, pos, atr):
 
 SEAL = ROOT / "data" / "preclose_seal.json"
 PRECLOSE = "--preclose" in sys.argv      # 15:05/15:18 장중 후보 생성
+FINAL = "--final" in sys.argv            # 20:00 확정 종가 기준 최종 확정
 
 
 def _live_quotes(codes, chunk=50):
@@ -564,7 +565,7 @@ def main():
     if PRECLOSE and today:
         seal[str(today)] = "preclose"
         SEAL.write_text(json.dumps(seal, ensure_ascii=False), encoding="utf-8")
-    _sealed = (not PRECLOSE) and today and seal.get(str(today)) == "preclose"
+    _sealed = (not PRECLOSE) and (not FINAL) and today and seal.get(str(today)) == "preclose"
     _past = today != int(pd.Timestamp.now().strftime("%Y%m%d"))   # 지난 날짜 소급 등록 금지
     # 최신 거래일 신호만 등록 (거래정지·데이터 미갱신 종목의 옛 신호 배제)
     for rec in ([] if cool_on else cand):
@@ -579,6 +580,24 @@ def main():
         if _skip is None:
             added.append(rec)
         seen.add((rec["code"], rec["sig"]))
+
+    # ── 20:00 확정 종가 기준으로 오늘 후보의 매수/제외를 다시 판정
+    if FINAL and today:
+        _rej = 0
+        for _p in picks:
+            if _p.get("sig") != today:
+                continue
+            _f = _fmap.get(_p["code"])
+            if not _f:
+                continue
+            _s = ("급등 제외" if ((_f.get("ret1") or 0) > SURGE_1D or (_f.get("ret3") or 0) > SURGE_MAX)
+                  else ("과열 제외" if (_f.get("rsi") is not None and _f["rsi"] > RSI_MAX) else None))
+            if _p.get("skip") != _s:
+                _p["skip"] = _s
+                _rej += 1
+            _p["rsi"] = round(_f["rsi"], 1) if _f.get("rsi") is not None else None
+        if _rej:
+            print(f"[INFO] 확정 종가 기준 제외 재판정 {_rej}건")
     # 최근 30일 밖 신호는 정리
     cutoff = int((pd.Timestamp.now() - pd.Timedelta(days=30)).strftime("%Y%m%d"))
     picks = [p for p in picks if p["sig"] >= cutoff and p["code"][-1] not in PREF_TAIL]

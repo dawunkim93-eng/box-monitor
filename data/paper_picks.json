@@ -8880,7 +8880,8 @@
   "open": 173800,
   "gap": 0.17,
   "score": 30.8,
-  "skip": null
+  "skip": null,
+  "rsi": 64.3
  },
  {
   "code": "012030",
@@ -8898,7 +8899,8 @@
   "open": 2620,
   "gap": 0.77,
   "score": 0.0,
-  "skip": null
+  "skip": null,
+  "rsi": 62.1
  },
  {
   "code": "000120",
@@ -8916,7 +8918,8 @@
   "open": 71300,
   "gap": -0.56,
   "score": 7.7,
-  "skip": null
+  "skip": null,
+  "rsi": 58.3
  },
  {
   "code": "298690",
@@ -8934,7 +8937,8 @@
   "open": 2020,
   "gap": 0.25,
   "score": 61.5,
-  "skip": null
+  "skip": "과열 제외",
+  "rsi": 72.6
  },
  {
   "code": "002790",
@@ -8952,7 +8956,8 @@
   "open": 29350,
   "gap": 0.17,
   "score": 57.7,
-  "skip": null
+  "skip": null,
+  "rsi": 60.8
  },
  {
   "code": "236200",
@@ -8970,7 +8975,8 @@
   "open": 59200,
   "gap": 2.07,
   "score": 34.6,
-  "skip": null
+  "skip": null,
+  "rsi": 66.6
  },
  {
   "code": "368770",
@@ -8988,7 +8994,8 @@
   "open": 12330,
   "gap": 1.07,
   "score": 42.3,
-  "skip": null
+  "skip": null,
+  "rsi": 62.1
  },
  {
   "code": "009310",
@@ -9006,7 +9013,8 @@
   "open": 5330,
   "gap": 400.47,
   "score": 65.4,
-  "skip": "급등 제외"
+  "skip": null,
+  "rsi": 48.0
  },
  {
   "code": "000080",
@@ -9024,7 +9032,8 @@
   "open": 16160,
   "gap": -0.43,
   "score": 3.8,
-  "skip": null
+  "skip": null,
+  "rsi": 59.1
  },
  {
   "code": "013580",
@@ -9042,7 +9051,8 @@
   "open": 29400,
   "gap": 0.0,
   "score": 42.3,
-  "skip": null
+  "skip": null,
+  "rsi": 63.4
  },
  {
   "code": "029460",
@@ -9060,7 +9070,8 @@
   "open": 56000,
   "gap": 0.54,
   "score": 76.9,
-  "skip": null
+  "skip": "과열 제외",
+  "rsi": 70.6
  },
  {
   "code": "024850",
@@ -9078,7 +9089,8 @@
   "open": 19990,
   "gap": 0.0,
   "score": 76.9,
-  "skip": null
+  "skip": "과열 제외",
+  "rsi": 72.0
  },
  {
   "code": "079160",
@@ -9096,7 +9108,8 @@
   "open": 5480,
   "gap": 1.29,
   "score": 34.6,
-  "skip": null
+  "skip": null,
+  "rsi": 62.7
  },
  {
   "code": "489460",
@@ -9114,7 +9127,8 @@
   "open": 18250,
   "gap": 3.11,
   "score": 34.6,
-  "skip": null
+  "skip": "과열 제외",
+  "rsi": 75.3
  },
  {
   "code": "060900",
@@ -9132,7 +9146,8 @@
   "open": 4235,
   "gap": 29.91,
   "score": 96.2,
-  "skip": "급등 제외"
+  "skip": "급등 제외",
+  "rsi": 79.7
  },
  {
   "code": "018290",
@@ -9150,7 +9165,8 @@
   "open": 12600,
   "gap": 0.64,
   "score": 50.0,
-  "skip": null
+  "skip": null,
+  "rsi": 61.7
  },
  {
   "code": "298050",
@@ -9168,7 +9184,8 @@
   "open": 173100,
   "gap": -0.75,
   "score": 50.0,
-  "skip": null
+  "skip": null,
+  "rsi": 63.0
  },
  {
   "code": "140430",
@@ -9186,7 +9203,8 @@
   "open": 2625,
   "gap": 3.35,
   "score": 76.9,
-  "skip": null
+  "skip": "급등 제외",
+  "rsi": 68.3
  },
  {
   "code": "004100",
@@ -9204,7 +9222,8 @@
   "open": 3405,
   "gap": 0.59,
   "score": 65.4,
-  "skip": null
+  "skip": null,
+  "rsi": 65.9
  },
  {
   "code": "0015N0",
@@ -9222,7 +9241,8 @@
   "open": 9300,
   "gap": 1.09,
   "score": 88.5,
-  "skip": null
+  "skip": null,
+  "rsi": 61.7
  },
  {
   "code": "086670",
@@ -9240,7 +9260,8 @@
   "open": 17620,
   "gap": 0.0,
   "score": 88.5,
-  "skip": null
+  "skip": null,
+  "rsi": 60.2
  },
  {
   "code": "003240",
@@ -9258,7 +9279,8 @@
   "open": 887000,
   "gap": 0.11,
   "score": 80.8,
-  "skip": null
+  "skip": null,
+  "rsi": 56.8
  },
  {
   "code": "000640",
@@ -9276,7 +9298,8 @@
   "open": 101000,
   "gap": 1.1,
   "score": 34.6,
-  "skip": null
+  "skip": "과열 제외",
+  "rsi": 70.4
  },
  {
   "code": "059120",
@@ -9294,7 +9317,8 @@
   "open": 7810,
   "gap": 0.39,
   "score": 0.0,
-  "skip": null
+  "skip": null,
+  "rsi": 65.3
  },
  {
   "code": "170790",
@@ -9312,7 +9336,8 @@
   "open": 12330,
   "gap": -0.96,
   "score": 100.0,
-  "skip": null
+  "skip": "과열 제외",
+  "rsi": 76.2
  },
  {
   "code": "192250",
@@ -9330,7 +9355,8 @@
   "open": 11830,
   "gap": 3.59,
   "score": 88.5,
-  "skip": null
+  "skip": "과열 제외",
+  "rsi": 72.8
  },
  {
   "code": "208640",
@@ -9348,7 +9374,8 @@
   "open": 2990,
   "gap": 4.18,
   "score": 65.4,
-  "skip": "급등 제외"
+  "skip": "급등 제외",
+  "rsi": 91.4
  },
  {
   "code": "004690",
@@ -9366,7 +9393,8 @@
   "open": 139900,
   "gap": 0.36,
   "score": 26.9,
-  "skip": null
+  "skip": null,
+  "rsi": 66.1
  },
  {
   "code": "059210",
@@ -9384,7 +9412,8 @@
   "open": 4500,
   "gap": -2.6,
   "score": 92.3,
-  "skip": null
+  "skip": "과열 제외",
+  "rsi": 75.0
  },
  {
   "code": "402490",
@@ -9402,7 +9431,8 @@
   "open": 5620,
   "gap": 8.49,
   "score": 65.4,
-  "skip": null
+  "skip": null,
+  "rsi": 68.9
  },
  {
   "code": "488900",
@@ -9420,7 +9450,8 @@
   "open": 10990,
   "gap": 15.81,
   "score": 96.2,
-  "skip": null
+  "skip": null,
+  "rsi": 64.6
  },
  {
   "code": "002240",
@@ -9438,7 +9469,8 @@
   "open": 17480,
   "gap": 12.92,
   "score": 34.6,
-  "skip": null
+  "skip": null,
+  "rsi": 66.4
  },
  {
   "code": "108860",
@@ -9459,7 +9491,8 @@
   "open": 8790,
   "gap": 9.19,
   "score": 88.5,
-  "skip": null
+  "skip": null,
+  "rsi": 58.5
  },
  {
   "code": "052400",
@@ -9480,7 +9513,8 @@
   "open": 29350,
   "gap": 16.7,
   "score": 42.3,
-  "skip": null
+  "skip": null,
+  "rsi": 68.2
  },
  {
   "code": "145720",
@@ -9501,7 +9535,8 @@
   "open": 43300,
   "gap": -0.46,
   "score": 26.9,
-  "skip": null
+  "skip": null,
+  "rsi": 61.1
  },
  {
   "code": "214180",
@@ -9522,7 +9557,8 @@
   "open": 15720,
   "gap": 1.29,
   "score": 69.2,
-  "skip": null
+  "skip": null,
+  "rsi": 66.2
  },
  {
   "code": "067920",
@@ -9543,6 +9579,30 @@
   "open": 8040,
   "gap": 2.16,
   "score": 42.3,
+  "skip": null,
+  "rsi": 61.0
+ },
+ {
+  "code": "004830",
+  "name": "덕성",
+  "sig": 20261204,
+  "limit": 3780,
+  "cond": "A",
+  "held": true,
+  "recent": true,
+  "s1d": false,
+  "s3d": false,
+  "amt": 17.9,
+  "pos": 92.8,
+  "atr": 7.03,
+  "depth": -28.0,
+  "wpos": 86.7,
+  "tier": 0,
+  "rsi": 62.6,
+  "hot": false,
+  "open": 4015,
+  "gap": 8.51,
+  "score": 88.5,
   "skip": null
  }
 ]
