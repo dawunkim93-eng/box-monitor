@@ -644,7 +644,7 @@ def main():
                 t["gap"] = round((_f["open"] / max(_f["prev_close"], 1e-9) - 1) * 100, 2)
     if not todays and cool_on:     # 쿨다운 날은 참고용으로만 표시
         todays = [{k: c.get(k) for k in keys} for c in cand if c["sig"] == today]
-    todays.sort(key=lambda t: (-(t.get("tier") or 0), "A" not in t["cond"], -t["amt"]))
+    todays.sort(key=lambda t: ("A" not in t["cond"], -t["amt"]))
     for t in todays:
         t["rungs"] = [round(t["limit"] * (1 - BUY_GAP) ** k)
                       for k in range(3)]
