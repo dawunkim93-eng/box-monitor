@@ -130,6 +130,11 @@
            padding:5px 12px;font-size:12px;cursor:pointer}
   .det-tab.on{color:var(--txt);border-color:var(--blue);background:#16203a}
   .det-foot{color:var(--dim);font-size:10.5px;margin-top:14px;line-height:1.5}
+  .lvper{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:2px 0 8px}
+  .lvper button{border:1px solid var(--line);background:var(--card);color:var(--dim);border-radius:999px;
+                padding:4px 11px;font-size:12px;cursor:pointer}
+  .lvper button.on{color:var(--txt);border-color:var(--blue);background:#16203a;font-weight:600}
+  .lvper .sub{font-size:10.5px;color:var(--dim);margin-left:2px}
   .wait{color:var(--amber);font-size:9.5px;margin-left:4px}
   .hold-ok{color:var(--green);font-weight:700}
   .hold-zone{color:var(--blue)}
@@ -1619,7 +1624,19 @@ async function renderDetPanel(){
     if(row.price) rec={...rec, price:row.price};
     if(isBox&&row.limit) rec={...rec, limit:row.limit, stop:row.exit_line||rec.stop};
     if(!isBox){ const l=row.fill||row.limit; if(l) rec={...rec, limit:l, stop:Math.round(l*0.965)}; }
-    panel.innerHTML=lvChart(rec,true)
+    const maxw=(rec.weeks||[]).length;
+    const nw=Math.min(DET.weeks||maxw,maxw);
+    const view=detView(rec,nw);
+    const PER=[13,26,52,78].filter(v=>v<=maxw);
+    if(!PER.length) PER.push(maxw);
+    const per=`<div class="lvper">${PER.map(v=>`<button class="${v===view._n?"on":""}" data-w="${v}">${v}주</button>`).join("")}
+      <span class="sub">${view._n}주 봉으로 지지·저항을 다시 계산</span></div>`;
+    if(!(view.supports||[]).length&&!(view.resistances||[]).length){
+      panel.innerHTML=per+`<div class="lvnote">최근 ${view._n}주에는 뚜렷한 스윙 고점·저점이 없어 레벨이 잡히지 않았습니다. 기간을 늘려 보세요.</div>`;
+      panel.querySelectorAll(".lvper button").forEach(b=>{ b.onclick=()=>{ DET.weeks=Number(b.dataset.w); renderDetPanel(); }; });
+      return;
+    }
+    panel.innerHTML=per+lvChart(view,true)
       +`<div class="lvlegend">
           <span><i style="background:#3b82f6"></i>지지</span>
           <span><i style="background:#e5484d"></i>저항</span>
@@ -1628,11 +1645,69 @@ async function renderDetPanel(){
           <span><i style="background:#8b93a3"></i>현재가</span>
           <span><i style="background:#f59e0b"></i>${rec.box?"청산선(하단×1.02)":"손절선(매수가−3.5%)"}</span>
         </div>`
-      +lvRows(rec)
-      +`<div class="lvnote">기준 ${rec.as_of||"-"} · 주봉 ${(rec.weeks||[]).length}개 · ATR ${rec.atr_pct||"-"}% · 허용폭 ±${rec.tolerance_pct||"-"}%</div>`;
+      +lvRows(view)
+      +`<div class="lvnote">기준 ${rec.as_of||"-"} · 화면 ${view._n}주 · ATR ${view.atr_pct||"-"}% · 허용폭 ±${view.tolerance_pct||"-"}% · 최근 ${view._n}주 봉에서 뽑은 레벨</div>`;
+    panel.querySelectorAll(".lvper button").forEach(b=>{
+      b.onclick=()=>{ DET.weeks=Number(b.dataset.w); renderDetPanel(); };
+    });
   }catch(e){
     panel.innerHTML=`<div class="lvnote">지지·저항 로드 실패 (${e.message})</div>`;
   }
+}
+/* ── 기간별 레벨 재계산 (box_levels.py 와 같은 규칙) ── */
+const LVPK=3, LVA=14, LVDMAX=25, LVTOP=5;
+function wkLevels(weeks, px){
+  const n=weeks.length, H=weeks.map(w=>w[2]), L=weeks.map(w=>w[3]), C=weeks.map(w=>w[4]);
+  let atr=null;
+  if(n>=6){
+    const tr=[];
+    for(let i=1;i<n;i++) tr.push(Math.max(H[i]-L[i],Math.abs(H[i]-C[i-1]),Math.abs(L[i]-C[i-1])));
+    const kk=Math.min(LVA,tr.length);
+    atr=tr.slice(-kk).reduce((a,b)=>a+b,0)/kk/C[n-1]*100;
+  }
+  const tol=Math.max(1.5,Math.min(3.0,(atr||1.5)*0.75));
+  const KK=n<40?2:LVPK;
+  const piv=[];
+  for(let i=KK;i<n-KK;i++){
+    let mx=-Infinity,mn=Infinity;
+    for(let j=i-KK;j<=i+KK;j++){ if(H[j]>mx)mx=H[j]; if(L[j]<mn)mn=L[j]; }
+    if(H[i]>=mx) piv.push({price:H[i],idx:i,d:weeks[i][0]});
+    else if(L[i]<=mn) piv.push({price:L[i],idx:i,d:weeks[i][0]});
+  }
+  piv.sort((a,b)=>a.price-b.price);
+  const cl=[];
+  for(const p of piv){
+    const cur=cl[cl.length-1];
+    if(!cur){ cl.push({sum:p.price,w:1,t:1,li:p.idx,ld:p.d}); continue; }
+    const mean=cur.sum/cur.w;
+    if(Math.abs(p.price-mean)<=mean*tol/100){
+      cur.sum+=p.price; cur.w+=1; cur.t+=1;
+      if(p.idx>=cur.li){ cur.li=p.idx; cur.ld=p.d; }
+    }else cl.push({sum:p.price,w:1,t:1,li:p.idx,ld:p.d});
+  }
+  const raw=cl.map(c=>({price:c.sum/c.w,touches:c.t,raw:c.t/(1+(n-1-c.li)/104),last_date:c.ld}));
+  const mxr=Math.max(1,...raw.map(r=>r.raw));
+  const sup=[],res=[];
+  for(const c of raw){
+    const d=(c.price/px-1)*100;
+    if(Math.abs(d)>LVDMAX) continue;
+    const rec={price:Math.round(c.price),distance_pct:Math.round(d*10)/10,touches:c.touches,
+               score:Math.round(1000*c.raw/mxr)/10,last_date:c.last_date};
+    (c.price<px?sup:res).push(rec);
+  }
+  const byd=(a,b)=>Math.abs(a.distance_pct)-Math.abs(b.distance_pct);
+  return {supports:sup.sort(byd).slice(0,LVTOP),resistances:res.sort(byd).slice(0,LVTOP),
+          atr_pct:atr==null?null:Math.round(atr*100)/100, tol:Math.round(tol*100)/100};
+}
+function detView(rec, nw){
+  const all=rec.weeks||[];
+  if(!all.length) return rec;
+  const k=Math.max(8,Math.min(nw||all.length,all.length));
+  const w=all.slice(-k);
+  const px=rec.price||w[w.length-1][4];
+  const L=wkLevels(w,px);
+  return {...rec, weeks:w, supports:L.supports, resistances:L.resistances,
+          atr_pct:L.atr_pct, tolerance_pct:L.tol, _n:k};
 }
 function openDetail(code, scrollY){
   if(!detRow(code).row) return;
