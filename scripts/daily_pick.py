@@ -223,15 +223,30 @@ def features(df):
     lo30 = cs.rolling(30).min().values
     hi30 = cs.rolling(30).max().values
     amt20 = pd.Series(c * v).rolling(20).mean().values / 1e8
+    hi252 = pd.Series(c).rolling(252, min_periods=60).max().values
     i = n - 1
     if lo30[i] <= 0 or hi30[i] <= lo30[i]:
         return None
+    # 52주 고점 대비 낙폭 (고점 부근일수록 0에 가깝다)
+    depth = float((c[i] / hi252[i] - 1) * 100) if hi252[i] > 0 else None
+    # 6주 주봉 종가 밴드 안 위치 (완료된 주 6개 기준)
+    wpos = None
+    try:
+        wc = pd.Series(c, index=df.index).resample("W-FRI").last().dropna()
+        if len(wc) >= 7:
+            six = wc.values[-7:-1]
+            # 폭이 2% 미만이면 의미 없는 값(거래정지·횡보) → 버린다
+            if six.max() > six.min() and (six.max() - six.min()) / six.max() >= 0.02:
+                wpos = float((c[i] - six.min()) / (six.max() - six.min()) * 100)
+    except Exception:
+        pass
     return dict(close=float(c[i]), open=float(df["Open"].values[i]),
                 ret3=float((c[i] / c[i - 3] - 1) * 100) if i >= 3 else 0.0,
                 ret1=float((c[i] / c[i - 1] - 1) * 100) if i > 0 else 0.0,
                 prev_close=float(c[i - 1]) if i > 0 else float(c[i]),
                 atr=float(atr[i] * 100), amt=float(amt20[i]),
                 pos=float((c[i] - lo30[i]) / (hi30[i] - lo30[i]) * 100),
+                depth=depth, wpos=wpos,
                 lo30=float(lo30[i]), hi30=float(hi30[i]))
 
 
@@ -457,6 +472,7 @@ def main():
     if PRECLOSE:
         print(f"[INFO] 장중 시세 {len(LIVE)}종목 수신")
     cand = []
+    _fmap = {}
     surged = 0
     for code in codes:
         if code[-1] in PREF_TAIL:      # 우선주 제외
@@ -472,6 +488,7 @@ def main():
         f = features(df)
         if not f:
             continue
+        _fmap[code] = f
         sig = int(df.index[-1].strftime("%Y%m%d"))
         scanned.append(sig)
         # PIT 종가가 확정 전 값일 수 있음 → 최신 거래일이면 네이버 확정가로 보정
@@ -498,6 +515,9 @@ def main():
                          s1d=_s1d, s3d=_s3d,
                          amt=round(f["amt"], 1), pos=round(f["pos"], 1),
                          atr=round(f["atr"], 2),
+                         depth=(round(f["depth"], 1) if f.get("depth") is not None else None),
+                         wpos=(round(f["wpos"], 1) if f.get("wpos") is not None else None),
+                         tier=1 if (f.get("depth") is not None and f["depth"] > -5) else 0,
                          open=round(f["open"]),
                          gap=round((f["open"] / max(f["prev_close"], 1e-9) - 1) * 100, 2),
                          score=cond_score(f["amt"], f["pos"], f["atr"])))
@@ -574,9 +594,15 @@ def main():
                     end=max((r["sig"] for r in fills), default=None)))
 
     # 오늘 후보
-    keys = ("code", "name", "limit", "cond", "amt", "pos", "atr", "score", "open", "gap")
+    keys = ("code", "name", "limit", "cond", "amt", "pos", "atr", "score", "open", "gap",
+            "depth", "wpos", "tier")
     todays = [{k: r.get(k) for k in keys} for r in rows if r["sig"] == today]
     for t in todays:                      # 원장에 없는 값은 즉석 계산
+        _f = _fmap.get(t["code"]) or {}
+        # 매 실행마다 새로 계산한 값으로 덮어쓴다 (원장에 남은 옛 값 방지)
+        t["depth"] = round(_f["depth"], 1) if _f.get("depth") is not None else None
+        t["wpos"] = round(_f["wpos"], 1) if _f.get("wpos") is not None else None
+        t["tier"] = 1 if (_f.get("depth") is not None and _f["depth"] > -5) else 0
         if t.get("score") is None:
             t["score"] = cond_score(t["amt"], t["pos"], t["atr"])
         if t.get("open") is None:
@@ -587,7 +613,7 @@ def main():
                 t["gap"] = round((_f["open"] / max(_f["prev_close"], 1e-9) - 1) * 100, 2)
     if not todays and cool_on:     # 쿨다운 날은 참고용으로만 표시
         todays = [{k: c.get(k) for k in keys} for c in cand if c["sig"] == today]
-    todays.sort(key=lambda t: ("A" not in t["cond"], -t["amt"]))
+    todays.sort(key=lambda t: (-(t.get("tier") or 0), "A" not in t["cond"], -t["amt"]))
     for t in todays:
         t["rungs"] = [round(t["limit"] * (1 - BUY_GAP) ** k)
                       for k in range(3)]
@@ -697,6 +723,12 @@ def main():
                               under=_under, hold=_hold,
                               score=p.get("score"), cond=p.get("cond"),
                               amt=p.get("amt"), pos=p.get("pos"), atr=p.get("atr"),
+                              depth=(round(_fmap[p["code"]]["depth"], 1)
+                                     if (_fmap.get(p["code"]) or {}).get("depth") is not None else None),
+                              wpos=(round(_fmap[p["code"]]["wpos"], 1)
+                                    if (_fmap.get(p["code"]) or {}).get("wpos") is not None else None),
+                              tier=(1 if ((_fmap.get(p["code"]) or {}).get("depth") is not None
+                                          and _fmap[p["code"]]["depth"] > -5) else 0),
                               open=(round(op) if op else None), gap=gp,
                               held=bool(p.get("held")),
                               status=(("보유중" if p.get("held") else
