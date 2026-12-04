@@ -91,6 +91,7 @@
   .lvhead{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);margin-bottom:2px}
   .lvhead b{color:var(--txt);font-size:12.5px}
   .lvchart{width:100%;max-width:560px;display:block;margin:2px 0 2px}
+  #det-panel .lvchart{max-width:100%}
   .lvlegend{font-size:10.5px;color:var(--dim);display:flex;gap:12px;flex-wrap:wrap;margin:0 0 6px}
   .lvlegend i{display:inline-block;width:16px;height:2px;margin-right:4px;vertical-align:middle}
   .lvtbl{width:100%;max-width:560px;border-collapse:collapse;font-size:11.5px}
@@ -105,6 +106,30 @@
   .lvtbl td{padding:3px 4px;text-align:right;border-bottom:1px solid #1b2029}
   .lvtbl td.s{color:#7fb3ff} .lvtbl td.r{color:#ff9aa0}
   .lvnote{font-size:10.5px;color:var(--dim);margin-top:5px;line-height:1.45;max-width:560px}
+  /* ── 종목 상세 페이지 ── */
+  body.detail .wrap{display:none}
+  #detail-root{display:none;max-width:920px;margin:0 auto;padding:14px 12px 60px}
+  #detail-root.on{display:block}
+  .det-top{display:flex;align-items:flex-start;gap:10px;margin:2px 0 8px}
+  .det-back{border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:8px;
+            padding:6px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
+  .det-id h1{font-size:17px;margin:0;line-height:1.25}
+  .det-meta{color:var(--dim);font-size:11.5px;margin-top:3px}
+  .det-price{margin-left:auto;text-align:right;white-space:nowrap}
+  .det-price b{font-size:17px}
+  .det-price .sub{font-size:11px}
+  .det-pills{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+  .det-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:4px 0 12px}
+  @media(min-width:720px){ .det-cards{grid-template-columns:repeat(4,minmax(0,1fr))} }
+  .det-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}
+  .det-card .k{color:var(--dim);font-size:11px}
+  .det-card .v{font-size:14.5px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .det-card .s{color:var(--dim);font-size:10.5px;margin-top:1px}
+  .det-tabs{display:flex;gap:6px;margin:6px 0 10px;flex-wrap:wrap}
+  .det-tab{border:1px solid var(--line);background:var(--card);color:var(--dim);border-radius:999px;
+           padding:5px 12px;font-size:12px;cursor:pointer}
+  .det-tab.on{color:var(--txt);border-color:var(--blue);background:#16203a}
+  .det-foot{color:var(--dim);font-size:10.5px;margin-top:14px;line-height:1.5}
   .wait{color:var(--amber);font-size:9.5px;margin-left:4px}
   .hold-ok{color:var(--green);font-weight:700}
   .hold-zone{color:var(--blue)}
@@ -899,8 +924,14 @@ function saveHeld(){
 document.addEventListener("click",e=>{
   if(e.target.closest("input.heldchk")) return;   // 체크 클릭은 행 펼침과 분리
   const tr=e.target.closest("tr[data-code]");
-  if(tr&&tr.dataset.low) return;                  // 저변동 행은 자체 상세를 쓴다
-  if(tr) toggleBreak(tr.dataset.code,tr);
+  if(tr) openDetail(tr.dataset.code);
+});
+document.addEventListener("click",e=>{
+  if(e.target.closest("input,button,summary,details,a")) return;
+  const card=e.target.closest(".mcard");
+  if(!card) return;
+  const det=card.querySelector("details.mdet");
+  if(det&&det.dataset.c) openDetail(det.dataset.c, window.scrollY);
 });
 document.addEventListener("change",e=>{
   const chk=e.target.closest("input.heldchk");
@@ -918,7 +949,7 @@ document.addEventListener("change",e=>{
 });
 document.addEventListener("keydown",e=>{
   if((e.key==="Enter"||e.key===" ")&&e.target.matches("tr[data-code]")){
-    e.preventDefault(); toggleBreak(e.target.dataset.code,e.target);
+    e.preventDefault(); openDetail(e.target.dataset.code);
   }
 });
 document.querySelectorAll(".toolbar button").forEach(b=>{
@@ -1245,7 +1276,6 @@ function mobileRowHTML(r){
       <summary>주봉 차트 · 점수 상세 · 이력</summary>
       <div class="mexp">${scoreLine}</div>
       <div class="mexp mhist">📁 이력 로딩…</div>
-      <div class="mexp mlv"><span class="sub">주봉 지지·저항 불러오는 중…</span></div>
     </details>
   </div>`;
 }
@@ -1309,8 +1339,6 @@ function bindMobileDetails(){
     const fill=()=>{
       const el=d.querySelector(".mhist");
       if(d.open&&el&&!el.dataset.loaded){ el.dataset.loaded="1"; fillHist(d.dataset.c,el); }
-      const lv=d.querySelector(".mlv");
-      if(d.open&&lv&&!lv.dataset.loaded){ lv.dataset.loaded="1"; loadLevels(d.dataset.c,lv); }
     };
     d.addEventListener("toggle",fill);
     fill();
@@ -1420,16 +1448,20 @@ async function ensureLevels(){
   return LEVELS_P;
 }
 const lvMoney=v=>v==null?"-":Math.round(v).toLocaleString("ko-KR");
-function lvChart(rec){
-  const W=520,H=238,pL=6,pR=58,pT=10,pB=18;
+function lvChart(rec, big){
+  const mob=(window.innerWidth||1024)<=640;
+  const W=big?(mob?470:760):(mob?430:520);
+  const H=big?(mob?330:420):238;
+  const pL=6, pR=big?(mob?54:66):58, pT=10, pB=big?20:18;
+  const FS=mob?11:10;
   const wk=rec.weeks||[]; if(wk.length<8) return "";
   const n=wk.length, iw=W-pL-pR, ih=H-pT-pB;
   const px=rec.price||wk[n-1][4];
   let hi=Math.max(...wk.map(r=>r[2])), lo=Math.min(...wk.map(r=>r[3]));
   const near=p=>Math.abs(p/px-1)<=0.25;
   const lines=[];
-  (rec.supports||[]).slice(0,2).forEach(l=>lines.push({p:l.price,c:"#3b82f6",d:"4 3",t:lvMoney(l.price)}));
-  (rec.resistances||[]).slice(0,2).forEach(l=>lines.push({p:l.price,c:"#e5484d",d:"4 3",t:lvMoney(l.price)}));
+  (rec.supports||[]).slice(0,big?3:2).forEach(l=>lines.push({p:l.price,c:"#3b82f6",d:"4 3",t:lvMoney(l.price)}));
+  (rec.resistances||[]).slice(0,big?3:2).forEach(l=>lines.push({p:l.price,c:"#e5484d",d:"4 3",t:lvMoney(l.price)}));
   if(rec.box){
     lines.push({p:rec.box.hi,c:"#22c55e",d:"6 4",t:null});
     lines.push({p:rec.box.lo,c:"#22c55e",d:"6 4",t:null});
@@ -1450,17 +1482,17 @@ function lvChart(rec){
   });
   const yp=Y(px);
   svgLv+=`<line x1="${pL}" y1="${yp.toFixed(1)}" x2="${W-pR}" y2="${yp.toFixed(1)}" stroke="#8b93a3" stroke-width="1" opacity=".55"/>`;
-  LT.push({y:yp,t:"현재 "+lvMoney(px),c:"#8b93a3"});
+
   const spread=(a,x)=>{
     a.sort((m,n)=>m.y-n.y);
-    for(let i=1;i<a.length;i++) if(a[i].y-a[i-1].y<11.5) a[i].y=a[i-1].y+11.5;
-    for(let i=a.length-2;i>=0;i--) if(a[i+1].y-a[i].y<11.5) a[i].y=a[i+1].y-11.5;
-    return a.map(l=>`<text x="${x}" y="${(Math.max(pT+8,Math.min(pT+ih,l.y))+3.4).toFixed(1)}" font-size="10" fill="${l.c}" stroke="#0f1115" stroke-width="3.2" paint-order="stroke" stroke-linejoin="round">${l.t}</text>`).join("");
+    for(let i=1;i<a.length;i++) if(a[i].y-a[i-1].y<13) a[i].y=a[i-1].y+13;
+    for(let i=a.length-2;i>=0;i--) if(a[i+1].y-a[i].y<13) a[i].y=a[i+1].y-13;
+    return a.map(l=>`<text x="${x}" y="${(Math.max(pT+8,Math.min(pT+ih,l.y))+3.4).toFixed(1)}" font-size="${FS}" fill="${l.c}" stroke="#0f1115" stroke-width="3.2" paint-order="stroke" stroke-linejoin="round">${l.t}</text>`).join("");
   };
   const lbl=spread(RT,W-pR+3)+spread(LT,pL+2);
   const fx=s=>`${s.slice(2,4)}.${s.slice(4,6)}`;
-  const axis=`<text x="${pL}" y="${H-4}" font-size="9.4" fill="#8b93a3">${fx(wk[0][0])}</text>
-    <text x="${W-pR}" y="${H-4}" font-size="9.4" fill="#8b93a3" text-anchor="end">${fx(wk[n-1][0])} · 주봉 ${n}개</text>`;
+  const axis=`<text x="${pL}" y="${H-4}" font-size="${FS-1}" fill="#8b93a3">${fx(wk[0][0])}</text>
+    <text x="${W-pR}" y="${H-4}" font-size="${FS-1}" fill="#8b93a3" text-anchor="end">${fx(wk[n-1][0])} · 주봉 ${n}개</text>`;
   return `<svg class="lvchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="주봉 가격과 지지 저항">
     <g stroke="#333b4a" stroke-width="1" opacity=".75">${wick}</g>
     <polyline points="${poly}" fill="none" stroke="#e6e8ee" stroke-width="1.3"/>
@@ -1501,6 +1533,8 @@ async function loadLevels(code, elArg, ov){
            <span><i style="background:#e5484d"></i>저항</span>
            ${rec.box?`<span><i style="background:#22c55e"></i>6주 박스</span>`:""}
            <span><i style="background:#cbd5e1"></i>매수가</span>
+           <span><i style="background:#8b93a3"></i>현재가</span>
+          <span><i style="background:#8b93a3"></i>현재가</span>
            <span><i style="background:#f59e0b"></i>${rec.box?"청산선(하단×1.02)":"손절선(매수가-3.5%)"}</span>
          </div>`
       + lvRows(rec)
@@ -1508,6 +1542,115 @@ async function loadLevels(code, elArg, ov){
   }catch(e){
     el.innerHTML=`<div class="lvnote">주봉 지지·저항 로드 실패 (${e.message})</div>`;
   }
+}
+/* ══════════ 종목 상세 페이지 (ETF 레포 방식) ══════════ */
+const DET={code:null, tab:"levels", src:null, scrollY:0};
+window.LOWROW=window.LOWROW||{};
+function detRow(code){
+  const box=(typeof DATA!=="undefined"&&DATA&&DATA.rows)?DATA.rows.find(x=>x.code===code):null;
+  if(box) return {row:box, src:"box"};
+  const low=(window.LOWROW||{})[code];
+  if(low) return {row:low, src:"low"};
+  return {row:null, src:null};
+}
+function detCard(k,v,s){ return `<div class="det-card"><div class="k">${k}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:""}</div>`; }
+function detShell(code){
+  const r=detRow(code); if(!r.row) return false;
+  const row=r.row, isBox=(r.src==="box");
+  const px=row.price, chg=row.chg_pct;
+  const lim=isBox?row.limit:(row.fill||row.limit);
+  const stop=isBox?row.exit_line:(lim!=null?Math.round(lim*0.965):null);
+  const cards=[];
+  cards.push(detCard("매수가", lim!=null?lvMoney(lim)+"원":"-", "전일 종가"));
+  cards.push(detCard(isBox?"청산선":"자동 손절가", stop!=null?lvMoney(stop)+"원":"-", isBox?"하단×1.02":"매수가 −3.5%"));
+  if(isBox){
+    const room=(row.pct_low==null)?null:((1+row.pct_low/100)/1.02-1)*100;
+    cards.push(detCard("여지", room==null?"-":room.toFixed(1)+"%", "6% 이상 진입 가능"));
+    cards.push(detCard("남은 차수", row.rungs_left==null?"-":row.rungs_left+"개", "청산선까지 1.5% 간격"));
+  }else{
+    cards.push(detCard("3차", row.stop!=null?lvMoney(row.stop)+"원":"-", "매수가 −3.0%"));
+    cards.push(detCard("거래대금", row.amt==null?"-":Math.round(row.amt)+"억", "20일 평균"));
+  }
+  const pills=[
+    `<span class="btyp ${isBox?"bw":"blw"}">${isBox?"주봉박스":"저변동"}</span>`,
+    row.score!=null?`<span class="btyp">${row.score}점</span>`:"",
+    row.atr!=null?`<span class="btyp">ATR ${(isBox?row.atr*100:row.atr).toFixed(1)}%</span>`:"",
+    row.pos!=null?`<span class="btyp">위치 ${Number(row.pos).toFixed(0)}%</span>`:"",
+    row.held?`<span class="btyp bcand">보유</span>`:""
+  ].join("");
+  document.getElementById("detail-root").innerHTML=`
+    <div class="det-top">
+      <button class="det-back" id="det-back">← 뒤로</button>
+      <div class="det-id"><h1>${row.name||code}</h1>
+        <div class="det-meta">${code}${row.bname?" · "+row.bname:""}${isBox?" · 주봉 6주 밴드":" · 저변동 사다리"}</div></div>
+      ${px==null?"":`<div class="det-price"><b>${lvMoney(px)}원</b><div class="sub ${cn(chg)}">${chg==null?"":(chg>0?"+":"")+chg+"%"}</div></div>`}
+    </div>
+    <div class="det-pills">${pills}</div>
+    <div class="det-cards">${cards.join("")}</div>
+    <div class="det-tabs">
+      <button class="det-tab on" data-tab="levels" role="tab">지지·저항 차트</button>
+      <button class="det-tab" data-tab="score" role="tab">점수 · 이력</button>
+    </div>
+    <div id="det-panel"></div>
+    <div class="det-foot">지지·저항은 주봉 swing pivot(좌우 3봉)을 ATR 허용폭으로 묶은 관찰 가격대입니다.
+      확률·예측값이 아니고 점수·매매 신호에는 쓰지 않습니다.</div>`;
+  document.getElementById("det-back").onclick=closeDetail;
+  document.querySelectorAll("#detail-root .det-tab").forEach(b=>{
+    b.onclick=()=>{ DET.tab=b.dataset.tab; renderDetPanel(); };
+  });
+  return true;
+}
+async function renderDetPanel(){
+  document.querySelectorAll("#detail-root .det-tab").forEach(b=>b.classList.toggle("on",b.dataset.tab===DET.tab));
+  const panel=document.getElementById("det-panel"); if(!panel) return;
+  const code=DET.code; const r=detRow(code); if(!r.row) return;
+  const row=r.row, isBox=(r.src==="box");
+  if(DET.tab==="score"){
+    panel.innerHTML=`<div class="exptxt">📊 ${row.score==null?"-":row.score}점${isBox?" = "+breakdown(row):""}
+      <br><span id="det-hist" class="sub">📁 이력 로딩…</span></div>`;
+    fillHist(code, document.getElementById("det-hist"));
+    return;
+  }
+  panel.innerHTML=`<div class="lvnote">주봉 지지·저항 불러오는 중…</div>`;
+  try{
+    const L=await ensureLevels();
+    let rec=(L&&L.by_code||{})[code];
+    if(!rec||!rec.available){ panel.innerHTML=`<div class="lvnote">주봉 지지·저항 없음 — ${(rec&&rec.reason)||"데이터 없음"}</div>`; return; }
+    if(row.price) rec={...rec, price:row.price};
+    if(isBox&&row.limit) rec={...rec, limit:row.limit, stop:row.exit_line||rec.stop};
+    if(!isBox){ const l=row.fill||row.limit; if(l) rec={...rec, limit:l, stop:Math.round(l*0.965)}; }
+    panel.innerHTML=lvChart(rec,true)
+      +`<div class="lvlegend">
+          <span><i style="background:#3b82f6"></i>지지</span>
+          <span><i style="background:#e5484d"></i>저항</span>
+          ${rec.box?`<span><i style="background:#22c55e"></i>6주 박스</span>`:""}
+          <span><i style="background:#cbd5e1"></i>매수가</span>
+          <span><i style="background:#8b93a3"></i>현재가</span>
+          <span><i style="background:#f59e0b"></i>${rec.box?"청산선(하단×1.02)":"손절선(매수가−3.5%)"}</span>
+        </div>`
+      +lvRows(rec)
+      +`<div class="lvnote">기준 ${rec.as_of||"-"} · 주봉 ${(rec.weeks||[]).length}개 · ATR ${rec.atr_pct||"-"}% · 허용폭 ±${rec.tolerance_pct||"-"}%</div>`;
+  }catch(e){
+    panel.innerHTML=`<div class="lvnote">지지·저항 로드 실패 (${e.message})</div>`;
+  }
+}
+function openDetail(code, scrollY){
+  if(!detRow(code).row) return;
+  DET.code=code; DET.tab="levels"; DET.scrollY=(scrollY==null?window.scrollY:scrollY);
+  document.body.classList.add("detail");
+  if(!detShell(code)){ document.body.classList.remove("detail"); return; }
+  document.getElementById("detail-root").classList.add("on");
+  window.scrollTo(0,0);
+  try{ history.replaceState(null,"","#c="+code); }catch(e){}
+  renderDetPanel();
+}
+function closeDetail(){
+  const root=document.getElementById("detail-root");
+  root.classList.remove("on"); root.innerHTML="";
+  document.body.classList.remove("detail");
+  DET.code=null;
+  try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
+  window.scrollTo(0,DET.scrollY||0);
 }
 /* 저변동 탭 상세 — 같은 지지·저항 차트를 쓴다 */
 window.LOWINFO=window.LOWINFO||{};
@@ -1541,12 +1684,11 @@ function insertExp(code, trEl){
     : `선 +2~5% (현재 ${pl}%)`;
   const cond=`${zone} · 전일 ${candle} (음봉+꼬리1%+ 필요)`;
   const st=r.held?"📋 보유":(r.cand?"✅ 진입 가능":"⏳ 대기");
-  exp.innerHTML=`<td colspan="10"><div class="exptxt">형태: ${bkName(r.bkind)}<br>📊 ${r.score}점 = ${breakdown(r)}<br>${st} · 진입 조건: ${cond}<br><span id="hist-${code}" class="sub">📁 이력 로딩…</span></div><div id="lvwrap-${code}" class="lvwrap"><span class="sub">주봉 지지·저항 불러오는 중…</span></div></td>`;
+  exp.innerHTML=`<td colspan="10"><div class="exptxt">형태: ${bkName(r.bkind)}<br>📊 ${r.score}점 = ${breakdown(r)}<br>${st} · 진입 조건: ${cond}<br><span id="hist-${code}" class="sub">📁 이력 로딩…</span></div></td>`;
   tr.setAttribute("aria-expanded","true");
   tr.insertAdjacentElement("afterend", exp);
   refreshStamp();
   loadHist(code);
-  loadLevels(code);
 }
 async function ensureValid(){
   if(VALID) return VALID;
@@ -1606,6 +1748,8 @@ async function load(){
       try{ localStorage.setItem("boxver",DATA.ver); }catch(e){}
     }
     render();
+    const _m=/^#c=(.+)$/.exec(location.hash||"");
+    if(_m&&!DET.code&&detRow(_m[1]).row) openDetail(_m[1]);
     if(UI_RESTORE){
       window.scrollTo(0,UI_RESTORE.scrollY||0);
       UI_RESTORE=null;
@@ -2530,6 +2674,7 @@ async function init(){
         cls=' class="closed"';
       }
       const _lim=t.fill||t.limit;
+      window.LOWROW[t.code]=t;
       const _key=t.code+"|"+gi+"|"+t.status+"|"+_lim;
       LOWINFO[_key]={limit:_lim, stop:s3, colspan:7,
         html:`저변동 · 점수 ${t.score==null?"-":fx(t.score)} · ATR ${t.atr==null?"-":fx(t.atr,1)+"%"}`
@@ -2547,14 +2692,6 @@ async function init(){
       + `</tr></thead><tbody>` + rows + `</tbody></table>`;
   }).join("");
   box.innerHTML += `<div class="sub" style="font-size:11px">점수 높은 순입니다. 15:18에 후보가 확정되면 다음 거래일 08:40~09:00 사이에 주문합니다. 시가가 전일 종가보다 낮으면 시장가, 높으면 전일 종가 매수가입니다. 3차는 -3% 손절선(추가 매수), 자동매도는 1차 -3.5%, 익절은 각 차수 +2.0%. 시가는 매수일 시가, 현재가는 가장 최근 종가입니다. 보유 중인데 현재가가 3차 아래면 음영 처리합니다. 청산된 종목은 회색으로 표시하고 결과를 함께 적었습니다. 3일 수익률 40%를 넘거나 당일 20% 넘게 오른 종목은 급등 제외로 표시만 하고 매수하지 않습니다. 보유중, 최근 매수 종목도 매수하지 않습니다. 나스닥이 -2% 이상 빠진 다음날은 장초반 대신 15:20 종가에 매수합니다.<br>종목을 누르면 주봉 지지·저항 차트가 열립니다.</div>`;
-  box.querySelectorAll("tr[data-code]").forEach(tr=>{
-    if(tr.dataset.bound) return;
-    tr.dataset.bound="1";
-    tr.addEventListener("click",e=>{
-      if(e.target.closest("input,button,a,label")) return;
-      toggleLowDetail(tr.dataset.code,tr,LOWINFO[tr.dataset.key]);
-    });
-  });
 }
 document.addEventListener("DOMContentLoaded", init);
 })();
@@ -3180,5 +3317,7 @@ async function loadMonth(){
 
 /* 미리보기 표 제거 — 원장 표가 조건 충족 전체를 보여준다 */
 </script>
+<div id="detail-root" aria-live="polite"></div>
+
 </body>
 </html>
