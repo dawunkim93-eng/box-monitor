@@ -184,7 +184,29 @@ def main() -> None:
     by_code = {}
     for r in rows:
         code = str(r.get("code"))
-        by_code[code] = analyze(code, r)
+        rec = analyze(code, r)
+        if rec.get("available"):
+            rec["src"] = "box"
+            rec["stop"] = rnd(r.get("exit_line") or (float(r.get("bline") or 0) * 1.02) or None)
+        by_code[code] = rec
+    # 저변동 후보도 같은 레벨을 쓴다 (박스선은 없음, 손절선은 1차 -3.5%)
+    added = 0
+    try:
+        pick = json.loads((ROOT / "data" / "daily_pick.json").read_text(encoding="utf-8"))
+    except Exception:
+        pick = {}
+    for r in (pick.get("today") or []):
+        code = str(r.get("code") or "")
+        if not code or code in by_code:
+            continue
+        lim = r.get("limit")
+        rec = analyze(code, {"name": r.get("name"), "price": r.get("open") or lim, "limit": lim})
+        if rec.get("available"):
+            rec["src"] = "low"
+            rec["box"] = None
+            rec["stop"] = rnd(float(lim) * 0.965) if lim else None
+            by_code[code] = rec
+            added += 1
     out = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source": "box_live.json + pit 일봉 → 주봉",
@@ -200,7 +222,7 @@ def main() -> None:
     }
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     ok = sum(1 for v in by_code.values() if v.get("available"))
-    print(f"[INFO] {len(by_code)}종목 중 {ok}종목 레벨 생성 → {OUT.relative_to(ROOT)} ({OUT.stat().st_size/1024:.0f}KB)")
+    print(f"[INFO] {len(by_code)}종목(주봉 {len(rows)} + 저변동 {added}) 중 {ok}종목 레벨 생성 → {OUT.relative_to(ROOT)} ({OUT.stat().st_size/1024:.0f}KB)")
 
 
 if __name__ == "__main__":
