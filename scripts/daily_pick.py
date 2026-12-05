@@ -659,6 +659,14 @@ def main():
                 out.add(_c)
         return out
     _halted_all = {c for c, _, _, _ in halted} | _stale_codes({r["code"] for r in rows})
+    # 거래정지·상폐 종목이 원장에 매수 가능 상태로 남지 않게 표시
+    _n_stop = 0
+    for _p in picks:
+        if _p["code"] in _halted_all and not _p.get("skip"):
+            _p["skip"] = "거래정지"
+            _n_stop += 1
+    if _n_stop:
+        print(f"[INFO] 거래정지 후보 제외 표시 {_n_stop}건")
     todays = [{k: r.get(k) for k in keys} for r in rows
               if r["sig"] == today and r["code"] not in _halted_all]
     for t in todays:                      # 원장에 없는 값은 즉석 계산
@@ -761,6 +769,7 @@ def main():
                 _mstatus = _mp.get("status")
                 _mkind = _mp.get("kind")
                 _mnet = _mp.get("net")
+            _rf = _fmap.get(p["code"]) if _sg == today else None
             d0 = load(p["code"])
             op = gp = None
             if d0 is not None:
@@ -792,19 +801,17 @@ def main():
                               under=_under, hold=_hold,
                               score=p.get("score"), cond=p.get("cond"),
                               amt=p.get("amt"), pos=p.get("pos"), atr=p.get("atr"),
-                              rsi=((_fmap.get(p["code"]) or {}).get("rsi") or None),
-                              depth=(round(_fmap[p["code"]]["depth"], 1)
-                                     if (_fmap.get(p["code"]) or {}).get("depth") is not None else None),
-                              wpos=(round(_fmap[p["code"]]["wpos"], 1)
-                                    if (_fmap.get(p["code"]) or {}).get("wpos") is not None else None),
-                              tier=(1 if ((_fmap.get(p["code"]) or {}).get("depth") is not None
-                                          and _fmap[p["code"]]["depth"] > -5) else 0),
+                              rsi=((_rf.get("rsi") if _rf else None) or None),
+                              depth=(round(_rf["depth"], 1) if (_rf and _rf.get("depth") is not None) else None),
+                              wpos=(round(_rf["wpos"], 1) if (_rf and _rf.get("wpos") is not None) else None),
+                              tier=(1 if (_rf and _rf.get("depth") is not None
+                                          and _rf["depth"] > -5) else 0),
                               open=(round(op) if op else None), gap=gp,
                               held=bool(p.get("held")),
                               status=(("보유중" if p.get("held") else
                                        "최근 매수" if p.get("recent") else
                                        "급등 제외" if (p.get("s1d") or p.get("s3d")) else
-                                       "과열 제외" if (((_fmap.get(p["code"]) or {}).get("rsi") or 0) > RSI_MAX) else
+                                       "과열 제외" if (_sg == today and ((_rf or {}).get("rsi") or 0) > RSI_MAX) else
                                        _mstatus or
                                        ("매수 예정" if (_hold is None or (_hold == 0 and not _closed))
                                         else (r or {}).get("status", "대기")))),

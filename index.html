@@ -1572,7 +1572,8 @@ function detShell(code){
   cards.push(detCard(isBox?"청산선":"자동 손절가", stop!=null?lvMoney(stop)+"원":"-", isBox?"하단×1.02":"매수가 −3.5%"));
   if(isBox){
     const room=(row.pct_low==null)?null:((1+row.pct_low/100)/1.02-1)*100;
-    cards.push(detCard("여지", room==null?"-":room.toFixed(1)+"%", "6% 이상 진입 가능"));
+    cards.push(detCard("여지", room==null?"-":room.toFixed(1)+"%",
+      room==null?"-":(room>=6?"6% 이상 — 진입 가능":"6% 미만 — 진입 제외")));
     cards.push(detCard("남은 차수", row.rungs_left==null?"-":row.rungs_left+"개", "청산선까지 1.5% 간격"));
   }else{
     cards.push(detCard("3차", row.stop!=null?lvMoney(row.stop)+"원":"-", "매수가 −3.0%"));
@@ -2764,7 +2765,7 @@ async function init(){
       return `<tr${cls} data-code="${t.code}" data-low="1" data-key="${_key}" tabindex="0" role="button"><td><b>${t.score==null?"-":fx(t.score)}</b></td>`
         + `<td class="nm">${t.name}`
           + `${t.src==="분봉"?'<span class="sub" style="font-size:8px"> 분봉</span>':''}`
-          + `${(t.depth!=null||t.wpos!=null)?`<div class="sub" style="font-size:9.5px;line-height:1.3;max-width:108px;white-space:normal">RSI ${t.rsi==null?"-":fx(t.rsi,0)} · 고점 ${t.depth==null?"-":fx(t.depth,1)+"%"}</div>`:""}</td>`
+          + `${(t.depth!=null||t.wpos!=null)?`<div class="sub" style="font-size:9.5px;line-height:1.3;max-width:108px;white-space:normal">RSI ${t.rsi==null?"-":fx(t.rsi,1)} · 고점 ${t.depth==null?"-":fx(t.depth,1)+"%"}</div>`:""}</td>`
         + `<td><b>${f(t.fill||t.limit)}</b></td>`
         + `<td class="deep">${f(s3)}</td>`
         + `<td class="mhide">${f(t.open)}</td><td class="${t.cur&&t.limit?(t.cur>t.limit?'up':(t.cur<t.limit?'dn':'')):''}">${t.cur?f(t.cur):'-'}${(t.cur&&(t.fill||t.limit))?`<div class="sub" style="font-size:10px">${((t.cur/(t.fill||t.limit)-1)*100>0?"+":"")}${((t.cur/(t.fill||t.limit)-1)*100).toFixed(1)}%</div>`:""}</td>`

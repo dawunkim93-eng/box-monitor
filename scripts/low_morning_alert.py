@@ -57,14 +57,17 @@ def main():
             todays = [p for p in picks if p["sig"] == sig]
     except Exception as e:
         print(f"[WARN] 보정 실패 {e}")
-    todays = [p for p in picks if p["sig"] == sig]
+    _all = [p for p in picks if p["sig"] == sig]
+    todays = [p for p in _all if not p.get("skip")]
+    _nskip = len(_all) - len(todays)
     if not todays:
         print("[INFO] 대상 없음")
         return
 
     _today = int(pd_today())
     _shift, _nd = shift_to_close(_today)
-    lines = [f"🌅 {str(sig)[4:6]}/{str(sig)[6:]} 확정 후보 {len(todays)}건"]
+    lines = [f"🌅 {str(sig)[4:6]}/{str(sig)[6:]} 확정 후보 {len(todays)}건"
+             + (f" (제외 {_nskip}건)" if _nskip else "")]
     if _shift:
         lines += [f"⛔ 나스닥 {_nd:+.2f}% 급락 — 오늘은 장초반 매수 대신 장후반(15:20 종가)",
                   "15:20 동시호가에 아래 가격으로 주문하세요.",
