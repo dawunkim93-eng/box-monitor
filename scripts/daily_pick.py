@@ -658,7 +658,8 @@ def main():
             except Exception:
                 out.add(_c)
         return out
-    _halted_all = {c for c, _, _, _ in halted} | _stale_codes({r["code"] for r in rows})
+    _halted_all = ({c for c, _, _, _ in halted}
+                   | _stale_codes({r["code"] for r in rows} | {p["code"] for p in picks}))
     # 거래정지·상폐 종목이 원장에 매수 가능 상태로 남지 않게 표시
     _n_stop = 0
     for _p in picks:
@@ -667,6 +668,8 @@ def main():
             _n_stop += 1
     if _n_stop:
         print(f"[INFO] 거래정지 후보 제외 표시 {_n_stop}건")
+        # 앞선 write(608줄) 뒤에 표시했으므로 다시 저장해야 반영된다
+        PICKS.write_text(json.dumps(picks, ensure_ascii=False, indent=1), encoding="utf-8")
     todays = [{k: r.get(k) for k in keys} for r in rows
               if r["sig"] == today and r["code"] not in _halted_all]
     for t in todays:                      # 원장에 없는 값은 즉석 계산
