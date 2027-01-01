@@ -1,5 +1,5 @@
 {
- "updated_at": "2027-01-01 18:48",
+ "updated_at": "2027-01-01 20:04",
  "closed_today": [],
  "days": [
   {
@@ -7175,14 +7175,14 @@
  ],
  "sig_date": 20261230,
  "summary": {
-  "picks": 1312,
+  "picks": 1313,
   "entries": 1058,
   "filled": 1058,
   "done": 930,
   "holding": 30,
   "fill_rate": 80.6,
   "win": 73.0,
-  "skipped": 322,
+  "skipped": 321,
   "avg": 0.359,
   "tot": 333.8,
   "period": {
@@ -12980,8 +12980,8 @@
    "code": "009310",
    "name": "참엔지니어링",
    "sig": 20261230,
-   "status": "제외",
-   "kind": "거래정지",
+   "status": "대기",
+   "kind": null,
    "net": 0.0,
    "entry": null,
    "exit": null,
